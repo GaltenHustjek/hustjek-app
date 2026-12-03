@@ -21,6 +21,7 @@ const PAGES = [
   ['tools/mg.html', 'Galten Hustjek – Mangelgennemgang'],
   ['tools/bt.html', 'Galten Hustjek – Byggetilsyn'],
   ['tools/tr.html', 'Galten Hustjek – Tilstandsrapport'],
+  ['tools/fn.html', 'Galten Hustjek – Forsikringsnotat'],
 ];
 const STATIC = ['manifest.webmanifest', 'robots.txt', '.nojekyll', 'icons', 'lib', 'saelger.html'];   // saelger.html: offentlig side til sælger (ikke krypteret, ingen sagsdata)
 const args = process.argv.slice(2);
