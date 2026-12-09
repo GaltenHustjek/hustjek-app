@@ -18,7 +18,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 header{background:var(--c);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 18px}
 @media(prefers-color-scheme:dark){header{color:#0e1417}}
 header .in{max-width:720px;margin:0 auto;display:flex;gap:12px;align-items:center}
-header img{width:44px;height:44px;border-radius:10px;background:#fff;padding:4px}
+header .lg{flex:0 0 auto;background:#fff;border-radius:10px;padding:6px 10px;line-height:0}
+header .lg img{display:block;height:40px;width:auto;max-width:none}
+@media(max-width:400px){header .lg img{height:36px}header h1{font-size:18px}}
 header b{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
 header h1{margin:0;font-size:21px;line-height:1.25}
 main{max-width:720px;margin:0 auto;padding:16px 16px 60px}
@@ -59,11 +61,17 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--a);outline-offse
 .bar{height:8px;border-radius:4px;background:var(--bd);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
 .small{font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
+.chips button{border:1px solid var(--bd);background:var(--fb);color:var(--tx);border-radius:18px;padding:7px 12px;font-size:15px;font-weight:600;cursor:pointer}
+.chips button.on{background:var(--c);border-color:var(--c);color:#fff}
+@media(prefers-color-scheme:dark){.chips button.on{color:#0e1417}}
+.lock{background:var(--fb);border-radius:10px;padding:10px 12px;margin:10px 0 0;font-size:15px}
+.closed{text-align:center;padding:40px 16px}
 a{color:var(--c)}
 </style>
 </head>
 <body>
-<header><div class="in"><img src="icons/logo.png" alt=""><div><b>Galten Hustjek</b><h1>Sælgeroplysninger til tilstandsrapporten</h1></div></div></header>
+<header><div class="in"><span class="lg"><img src="icons/logo.png" alt="Galten Hustjek" width="900" height="323"></span><div><h1>Sælgeroplysninger til tilstandsrapporten</h1></div></div></header>
 <main id="m"></main>
 <script>
 /* Galten Hustjek – sælgerens side. Sælger udfylder spørgsmålene om ejendommen (Husweb's spørgsmål til bygningseftersyn).
@@ -78,8 +86,22 @@ const K = /^[A-Za-z0-9]{12,40}$/.test(P.k || '') ? P.k : '';
 const EP = 'https://script.google.com/macros/s/' + (/^[\w-]{20,}$/.test(P.e || '') ? P.e : E_DEF) + '/exec';
 const LS = 'gh-saelger-' + K;
 const BY = Object.fromEntries(SQ.q.map(q => [q.id, q]));
-let D = {navn:'', mail:'', tlf:'', sadr:'', omr:'', postnr:'', kom:'', dodsbo:false, a:{}, bem:'', bekraeft:false, sendt:null};
+let D = {navn:'', mail:'', tlf:'', sadr:'', omr:'', postnr:'', kom:'', dodsbo:false, a:{}, sup:{}, bem:'', bekraeft:false, sendt:null};
 try { const o = JSON.parse(localStorage.getItem(LS) || 'null'); if (o) D = Object.assign(D, o); } catch(e){}
+if (!D.sup || typeof D.sup !== 'object') D.sup = {};
+/* Mæglerkæder i Danmark – forslag til «Firma navn» (sælger kan altid skrive et andet navn) */
+const MAEGLERE = ['Nybolig', 'EDC', 'home', 'danbolig', 'Estate', 'LokalBolig', 'RealMæglerne', 'Brikk'];
+/* Galten Hustjeks egne, frivillige spørgsmål (ikke en del af Husweb's sælgeroplysninger) */
+const SUP = [{id:'tag', q:'Ved du, hvornår taget er lagt på bygningerne?', ta:'Skriv årstal og gerne tagtype for hver bygning – f.eks. «Huset: 2008, tegl. Carport: 2015, tagpap»'}];
+/* Besigtigelsesdatoen fra linket (f.eks. 10-12-2026, 10.12.2026, 2026-12-10 eller 10. december 2026). Efter besigtigelsesdagen kan sendte svar ikke længere ændres. */
+const MD = ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
+function besDate(t){ t = String(t || '').trim().toLowerCase(); let m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) return new Date(+m[1], m[2] - 1, +m[3]);
+  if ((m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})/.exec(t))) return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1]);
+  if ((m = /^(\d{1,2})\.?\s*([a-zæøå]{3})[a-zæøå]*\.?\s*(\d{4})/.exec(t)) && MD.includes(m[2])) return new Date(+m[3], MD.indexOf(m[2]), +m[1]);
+  return null; }
+const BES = besDate(P.d);
+const LOCKED = () => !!(D.sendt && BES && Date.now() > new Date(BES.getFullYear(), BES.getMonth(), BES.getDate() + 1).getTime());
 let HELP = null, TRIED = false, SENDING = false, EDIT = false;
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(D)); } catch(e){} };
 function vis(q){ if (D.dodsbo && !q.all) return false; if (q.if){ const a = D.a[q.if]; if (!a || a.v !== 'yes' || !vis(BY[q.if])) return false; } return true; }
@@ -99,11 +121,12 @@ function progress(){ const qs = SQ.q.filter(vis), done = qs.filter(q => !qMiss(q
 function render(){
   const m = $('#m');
   if (!K){ m.innerHTML = '<div class="card"><h2>Linket virker ikke</h2><p>Linket er ufuldstændigt. Brug linket fra Galten Hustjek igen, eller kontakt os på <a href="mailto:info@galtenhustjek.dk">info@galtenhustjek.dk</a> eller tlf. 91 10 57 77.</p></div>'; return; }
-  if (D.sendt && !EDIT){ m.innerHTML = `<div class="card okbox"><h2>✓ Tak – dine svar er sendt</h2><p>Galten Hustjek har modtaget dine oplysninger om <b>${esc(P.a || 'ejendommen')}</b> (${esc(new Date(D.sendt).toLocaleString('da-DK', {dateStyle:'medium', timeStyle:'short'}))}).</p><p class="mu">Har du glemt noget, eller skal noget rettes, kan du åbne svarene igen og sende dem på ny. Vi bruger altid de nyeste svar.</p><button type="button" class="btn btn2" data-edit>Ret mine svar</button></div>` + privacy(); return; }
+  if (D.sendt && !EDIT){ m.innerHTML = `<div class="card okbox"><h2>✓ Tak – dine svar er sendt</h2><p>Galten Hustjek har modtaget dine oplysninger om <b>${esc(P.a || 'ejendommen')}</b> (${esc(new Date(D.sendt).toLocaleString('da-DK', {dateStyle:'medium', timeStyle:'short'}))}).</p>${LOCKED() ? `<p class="lock"><b>Besigtigelsen er gennemført, så svarene kan ikke længere ændres.</b><br>Har du spørgsmål til dine svar, så kontakt os på <a href="mailto:info@galtenhustjek.dk">info@galtenhustjek.dk</a> eller tlf. 91 10 57 77.</p>` : `<p class="mu">Har du glemt noget, eller skal noget rettes, kan du åbne svarene igen og sende dem på ny, <b>indtil besigtigelsen er færdig</b>. Vi bruger altid de nyeste svar. Efter besigtigelsen kan svarene ikke ændres.</p><button type="button" class="btn btn2" data-edit>Ret mine svar</button>`}<div style="margin-top:12px"><button type="button" class="btn" data-close>Luk siden</button></div></div>` + privacy(); return; }
   const y0 = scrollY;
   let h = `<div class="card"><p class="mu small" style="margin:0">Ejendommen</p><p class="adr">${esc(P.a || '')}</p>${P.d ? `<p class="mu" style="margin:4px 0 0">Besigtigelse ${esc(P.d)}</p>` : ''}
     <p>Som sælger skal du oplyse, hvad du ved om ejendommen. Dine svar indgår i tilstandsrapporten under huseftersynsordningen. Svar så godt du kan – “ved ikke” kan du skrive i tekstfelterne.</p>
-    <p class="mu small" style="margin:0">Det tager ca. 10 minutter. Dine svar gemmes på denne enhed undervejs, så du kan lukke siden og fortsætte senere.</p></div>
+    <p class="mu small" style="margin:0">Det tager ca. 10 minutter. Dine svar gemmes på denne enhed undervejs, så du kan lukke siden og fortsætte senere.</p>
+    <p class="lock" style="margin-top:10px">Du kan rette og sende dine svar igen, <b>indtil besigtigelsen er færdig</b>. Efter besigtigelsen kan svarene ikke ændres.</p></div>
   <div class="prog"><div class="bar"><i></i></div><div class="mu small" id="pt" style="margin-top:4px"></div></div>
   <div class="card"><h2>Dine oplysninger</h2>${FIELDS.map(([k, l, t, req]) => `<label class="l" for="f-${k}">${esc(l)}${req ? ' *' : ''}</label><input type="${t}" id="f-${k}" data-f="${k}" value="${esc(D[k])}"${t === 'tel' ? ' inputmode="tel" autocomplete="tel"' : t === 'email' ? ' autocomplete="email"' : k === 'navn' ? ' autocomplete="name"' : k === 'postnr' ? ' inputmode="numeric"' : ''}>`).join('')}
     <label class="ck"><input type="checkbox" data-dodsbo${D.dodsbo ? ' checked' : ''}> Ejendommen sælges af et dødsbo</label>${D.dodsbo ? '<p class="mu small" style="margin:6px 0 0">Ved dødsbo skal kun spørgsmålene om bestillingen besvares.</p>' : ''}</div>`;
@@ -117,15 +140,29 @@ function render(){
     if (q.num && !q.yn) h += `<input type="text" class="sub" inputmode="numeric" data-v="${q.id}" value="${esc(a.v || '')}" placeholder="${esc(q.num)}" aria-label="${esc(q.num)}">`;
     if ((q.yn && a.v === 'yes') || (!q.yn && !q.dd && !q.num)){
       if (q.num) h += `<label class="l">${esc(q.num)}</label><input type="text" inputmode="numeric" data-t="${q.id}|0" value="${esc(t[0] || '')}">`;
-      (q.ta || []).forEach((lab, i) => { h += `<label class="l">${esc(lab)}</label><textarea data-t="${q.id}|${i}">${esc(t[i] || '')}</textarea>`; });
+      (q.ta || []).forEach((lab, i) => {
+        const mk = q.id === 2 && i === 0, ph = mk ? 'Tryk på en kæde ovenfor, eller skriv mæglerens navn' : q.id === 2 && i === 1 ? 'F.eks. afdelingens by og adresse' : '';
+        h += `<label class="l">${esc(lab)}</label>`;
+        if (mk) h += `<div class="chips" role="group" aria-label="Forslag til mæglerkæder">${MAEGLERE.map(n => `<button type="button" data-mk="${esc(n)}" class="${String(t[0] || '').trim().toLowerCase() === n.toLowerCase() ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>`;
+        h += `<textarea data-t="${q.id}|${i}"${mk ? ' style="min-height:54px"' : ''}${ph ? ` placeholder="${esc(ph)}"` : ''}>${esc(t[i] || '')}</textarea>`; });
     }
     h += '</div>'; });
   if (sec) h += '</div>';
-  h += `<div class="card"><h2>Øvrige bemærkninger</h2><label class="l" for="bem">Sælgers øvrige bemærkninger vedrørende fejl og mangler ved bygningerne</label><textarea id="bem" data-f="bem">${esc(D.bem)}</textarea></div>
+  h += `<div class="card"><h2>Galten Hustjeks supplerende spørgsmål</h2><p class="mu small" style="margin:0">Frivilligt – svarene hjælper os med at vurdere ejendommen.</p>${SUP.map(q => { const a = D.sup[q.id] || {};
+      return `<div class="q" id="s-${q.id}"><div class="qh"><span class="tx">${esc(q.q)}</span></div><div class="yn" role="group" aria-label="${esc(q.q)}"><button type="button" class="${a.v === 'yes' ? 'on' : ''}" data-sy="${q.id}|yes" aria-pressed="${a.v === 'yes'}">Ja</button><button type="button" class="${a.v === 'no' ? 'on' : ''}" data-sy="${q.id}|no" aria-pressed="${a.v === 'no'}">Nej</button></div>${a.v === 'yes' ? `<textarea class="sub" data-st="${q.id}" placeholder="${esc(q.ta)}" aria-label="${esc(q.q)}">${esc(a.t || '')}</textarea>` : ''}</div>`; }).join('')}</div>
+  <div class="card"><h2>Øvrige bemærkninger</h2><label class="l" for="bem">Sælgers øvrige bemærkninger vedrørende fejl og mangler ved bygningerne</label><textarea id="bem" data-f="bem">${esc(D.bem)}</textarea></div>
   <div class="card"><label class="ck" id="bek"><input type="checkbox" data-bek${D.bekraeft ? ' checked' : ''}> Jeg har besvaret spørgsmålene efter bedste evne og overbevisning.</label>
-    <div style="margin-top:16px"><button type="button" class="btn" data-send${SENDING ? ' disabled' : ''}>${SENDING ? 'Sender…' : 'Send svar til Galten Hustjek'}</button></div><div id="msg"></div></div>` + privacy();
+    <div style="margin-top:16px"><button type="button" class="btn" data-send${SENDING ? ' disabled' : ''}>${SENDING ? 'Sender…' : 'Send svar til Galten Hustjek'}</button></div><div id="msg"></div>
+    <p class="mu small" style="margin:12px 0 0">Du kan rette og sende svarene igen, indtil besigtigelsen er færdig. Derefter kan de ikke ændres.</p>
+    <div style="margin-top:12px"><button type="button" class="btn btn2" data-close>Luk siden${D.sendt ? '' : ' – fortsæt senere'}</button></div></div>` + privacy();
   m.innerHTML = h; progress(); scrollTo(0, y0);
   if (TRIED) missing().forEach(id => { const e = document.getElementById(id); if (e && e.tagName !== 'DIV') e.classList.add('miss'); if (id === 'bek' && e) e.style.color = 'var(--er)'; });
+}
+function closePage(){
+  save();
+  try { window.close(); } catch(e){}
+  setTimeout(() => { if (document.visibilityState === 'hidden') return;
+    $('#m').innerHTML = `<div class="card closed"><h2>${D.sendt ? '✓ Tak for dine svar' : 'Dine svar er gemt'}</h2><p>Du kan nu lukke denne fane i browseren.</p>${D.sendt ? '' : '<p class="mu">Svarene er gemt på denne enhed. Åbn linket igen for at fortsætte og sende dem.</p>'}<button type="button" class="btn btn2" data-back>Tilbage til svarene</button></div>`; scrollTo(0, 0); }, 350);
 }
 const privacy = () => `<p class="mu small">Galten Hustjek ApS (CVR 46421701) er dataansvarlig for de oplysninger, du giver her. De bruges til tilstandsrapporten på ejendommen og gemmes i Galten Hustjeks Google-konto. Du har ret til indsigt, berigtigelse og sletning – kontakt <a href="mailto:info@galtenhustjek.dk">info@galtenhustjek.dk</a> eller tlf. 91 10 57 77. Du kan klage til Datatilsynet (datatilsynet.dk).</p>`;
 function txt(){
@@ -133,16 +170,19 @@ function txt(){
   SQ.q.filter(vis).forEach(q => { const a = D.a[q.id] || {}, t = (a.t || []).filter(x => String(x || '').trim());
     const v = q.yn ? (a.v === 'yes' ? 'Ja' : a.v === 'no' ? 'Nej' : '') : String(a.v || '');
     L.push(q.nr + ' ' + q.q, '   ' + [v, ...t].filter(Boolean).join(' – ')); });
+  const sl = SUP.map(q => { const a = D.sup[q.id] || {}, v = a.v === 'yes' ? 'Ja' : a.v === 'no' ? 'Nej' : ''; return v ? [q.q, '   ' + [v, String(a.t || '').trim()].filter(Boolean).join(' – ')] : []; }).flat();
+  if (sl.length) L.push('', 'Galten Hustjeks supplerende spørgsmål:', ...sl);
   L.push('', 'Øvrige bemærkninger: ' + (D.bem || '–'), '', 'Bekræftet: ' + (D.bekraeft ? 'Ja' : 'Nej'), 'Sendt: ' + new Date().toLocaleString('da-DK'));
   return L.filter(x => x !== null).join('\n');
 }
 async function send(){
+  if (LOCKED()){ EDIT = false; render(); return; }
   TRIED = true; const m = missing();
   if (m.length){ render(); const e = document.getElementById(m[0]); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); const ms = $('#msg'); if (ms) ms.innerHTML = `<p class="err">Der mangler ${m.length === 1 ? 'et svar' : m.length + ' svar'} – de er markeret med rødt.</p>`; return; }
   if (!navigator.onLine){ const ms = $('#msg'); if (ms) ms.innerHTML = '<p class="err">Ingen forbindelse. Dine svar er gemt på denne enhed – prøv igen, når du har forbindelse.</p>'; return; }
   SENDING = true; render();
   const a = {}; SQ.q.filter(vis).forEach(q => { if (D.a[q.id]) a[q.id] = {v:D.a[q.id].v || '', t:(D.a[q.id].t || []).map(String)}; });
-  const body = {k:K, adr:P.a || '', d:P.d || '', navn:D.navn, mail:D.mail, tlf:D.tlf, sadr:D.sadr, omr:D.omr, postnr:D.postnr, kom:D.kom, dodsbo:!!D.dodsbo, a, bem:D.bem, bekraeft:true, ts:new Date().toISOString(), tekst:txt()};
+  const body = {k:K, adr:P.a || '', d:P.d || '', navn:D.navn, mail:D.mail, tlf:D.tlf, sadr:D.sadr, omr:D.omr, postnr:D.postnr, kom:D.kom, dodsbo:!!D.dodsbo, a, sup:Object.fromEntries(SUP.map(q => [q.id, D.sup[q.id]]).filter(x => x[1] && x[1].v).map(([k, v]) => [k, {v:v.v, t:String(v.t || '')}])), bem:D.bem, bekraeft:true, ts:new Date().toISOString(), tekst:txt()};
   try {
     const r = await fetch(EP, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)});
     const j = await r.json(); if (!j.ok) throw new Error(j.err || 'ukendt fejl');
@@ -154,11 +194,16 @@ document.addEventListener('click', e => {
   const yn = t.closest('[data-yn]'); if (yn){ const [id, v] = yn.dataset.yn.split('|'); const a = D.a[id] = D.a[id] || {}; a.v = a.v === v ? '' : v; save(); render(); return; }
   const hb = t.closest('[data-h]'); if (hb){ HELP = HELP === +hb.dataset.h ? null : +hb.dataset.h; render(); return; }
   if (t.closest('[data-send]')){ send(); return; }
-  if (t.closest('[data-edit]')){ EDIT = true; render(); scrollTo(0, 0); return; }
+  if (t.closest('[data-edit]')){ if (LOCKED()) return; EDIT = true; render(); scrollTo(0, 0); return; }
+  const sy = t.closest('[data-sy]'); if (sy){ const [id, v] = sy.dataset.sy.split('|'); const a = D.sup[id] = D.sup[id] || {}; a.v = a.v === v ? '' : v; save(); render(); if (a.v === 'yes'){ const ta = document.querySelector(`[data-st="${id}"]`); if (ta) ta.focus(); } return; }
+  const mk = t.closest('[data-mk]'); if (mk){ const a = D.a[2] = D.a[2] || {}; a.t = a.t || []; const n = mk.dataset.mk; a.t[0] = String(a.t[0] || '').trim().toLowerCase() === n.toLowerCase() ? '' : n; save(); render(); const nx = document.querySelector('[data-t="2|1"]'); if (a.t[0] && nx && !String(a.t[1] || '').trim()) nx.focus({preventScroll:true}); return; }
+  if (t.closest('[data-close]')){ closePage(); return; }
+  if (t.closest('[data-back]')){ render(); return; }
 });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f){ D[t.dataset.f] = t.value; t.classList.remove('miss'); save(); return; }
+  if (t.dataset.st){ const a = D.sup[t.dataset.st] = D.sup[t.dataset.st] || {}; a.t = t.value; save(); return; }
   if (t.dataset.t){ const [id, i] = t.dataset.t.split('|'), a = D.a[id] = D.a[id] || {}; a.t = a.t || []; a.t[+i] = t.value; save(); progress(); markQ(id); return; }
   if (t.dataset.v && t.tagName === 'INPUT'){ const a = D.a[t.dataset.v] = D.a[t.dataset.v] || {}; a.v = t.value; save(); progress(); markQ(t.dataset.v); return; }
 });
